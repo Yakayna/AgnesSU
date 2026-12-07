@@ -44,6 +44,7 @@ import com.agnessu.yakayn.ui.component.settings.SettingsJumpPageWidget
 import com.agnessu.yakayn.ui.component.settings.SettingsSwitchWidget
 import com.agnessu.yakayn.ui.screen.susfs.RegisterSuSFSRefresh
 import com.agnessu.yakayn.ui.screen.susfs.SuSFSRefreshRegistrar
+import com.agnessu.yakayn.ui.theme.ScreenEdgePadding
 import com.agnessu.yakayn.ui.util.LocalSnackbarHost
 import com.agnessu.yakayn.ui.util.showReplacingSnackbar
 import com.agnessu.yakayn.ui.viewmodel.SuSFSUiAction
@@ -85,7 +86,7 @@ fun StatusTab(
                 visible = configEnabledLoaded && !configEnabled,
             ) {
                 WarningCard(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = ScreenEdgePadding, vertical = 8.dp),
                     message = stringResource(R.string.susfs_config_disable_warning),
                 )
             }

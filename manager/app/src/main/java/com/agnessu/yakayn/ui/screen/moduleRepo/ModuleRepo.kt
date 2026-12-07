@@ -46,7 +46,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
@@ -109,11 +108,14 @@ import com.agnessu.yakayn.ui.component.CatalogCard
 import com.agnessu.yakayn.ui.component.NetworkRefreshContent
 import com.agnessu.yakayn.ui.component.RepositoryEmptyContent
 import com.agnessu.yakayn.ui.component.SearchAppBar
+import com.agnessu.yakayn.ui.component.SearchBar
 import com.agnessu.yakayn.ui.component.SwipeableSnackbarHost
+import com.agnessu.yakayn.ui.component.TopBarIconPill
 import com.agnessu.yakayn.ui.component.moduleAssetDetails
 import com.agnessu.yakayn.ui.component.rememberCustomDialog
 import com.agnessu.yakayn.ui.component.rememberRepositoryInstallDialog
 import com.agnessu.yakayn.ui.component.rememberSearchAppBarScrollBehavior
+import com.agnessu.yakayn.ui.component.rememberSearchBarState
 import com.agnessu.yakayn.ui.component.repositoryErrorText
 import com.agnessu.yakayn.ui.component.settings.SegmentedColumn
 import com.agnessu.yakayn.ui.component.settings.SettingsBaseWidget
@@ -123,6 +125,7 @@ import com.agnessu.yakayn.ui.navigation.LocalNavigator
 import com.agnessu.yakayn.ui.navigation.Navigator
 import com.agnessu.yakayn.ui.navigation.Route
 import com.agnessu.yakayn.ui.screen.LabelText
+import com.agnessu.yakayn.ui.theme.ScreenEdgePadding
 import com.agnessu.yakayn.ui.theme.blurSource
 import com.agnessu.yakayn.ui.theme.renderBackgroundBlur
 import com.agnessu.yakayn.ui.util.LocalBackgroundBlurProvided
@@ -229,44 +232,52 @@ fun ModuleRepoScreen(repositoryUrl: String? = null) {
         viewModel.refresh(force = false)
     }
 
+    val searchPlaceholder = stringResource(R.string.search_modules)
+    val searchBarState = rememberSearchBarState(
+        searchText = uiState.search,
+        onSearchTextChange = { query ->
+            viewModel.dispatch(ModuleRepoUiAction.Search(query))
+        },
+        scrollBehavior = scrollBehavior,
+        preserveStateOnNavigation = true,
+        searchContext = uiState.repositoryUrl,
+    )
+
     Scaffold(
         topBar = {
-            SearchAppBar(
-                title = stringResource(R.string.module_repo),
-                searchText = uiState.search,
-                onSearchTextChange = { query ->
-                    viewModel.dispatch(ModuleRepoUiAction.Search(query))
-                },
-                dropdownContent = {
-                    ModuleRepositorySelector(
-                        sources = uiState.sources,
-                        selectedRepository = uiState.repositoryUrl,
-                        onSelect = viewModel::selectRepository,
-                        onManage = { navigator.push(Route.AddRepository) },
-                    )
-                    Box {
-                        IconButton(onClick = { showSortDropdown = true }) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.TwoTone.Sort,
-                                contentDescription = stringResource(R.string.repo_sort),
+            Column {
+                SearchAppBar(
+                    title = stringResource(R.string.module_repo),
+                    onBackClick = {
+                        navigator.pop()
+                    },
+                    dropdownContent = {
+                        ModuleRepositorySelector(
+                            sources = uiState.sources,
+                            selectedRepository = uiState.repositoryUrl,
+                            onSelect = viewModel::selectRepository,
+                            onManage = { navigator.push(Route.AddRepository) },
+                        )
+                        Box {
+                            TopBarIconPill(onClick = { showSortDropdown = true }) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.TwoTone.Sort,
+                                    contentDescription = stringResource(R.string.repo_sort),
+                                )
+                            }
+                            ModuleRepoSortDropdown(
+                                expanded = showSortDropdown,
+                                onDismissRequest = { showSortDropdown = false },
+                                viewModel = viewModel,
+                                uiState = uiState,
                             )
                         }
-                        ModuleRepoSortDropdown(
-                            expanded = showSortDropdown,
-                            onDismissRequest = { showSortDropdown = false },
-                            viewModel = viewModel,
-                            uiState = uiState,
-                        )
-                    }
-                },
-                onBackClick = {
-                    navigator.pop()
-                },
-                scrollBehavior = scrollBehavior,
-                searchBarPlaceHolderText = stringResource(R.string.search_modules),
-                preserveStateOnNavigation = true,
-                searchContext = uiState.repositoryUrl,
-            )
+                    },
+                    state = searchBarState,
+                    searchBarPlaceholder = searchPlaceholder,
+                )
+                SearchBar(state = searchBarState, placeholder = searchPlaceholder)
+            }
         },
         containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -295,9 +306,9 @@ fun ModuleRepoScreen(repositoryUrl: String? = null) {
                     state = moduleListState,
                     modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
                     contentPadding = PaddingValues(
-                        start = innerPadding.calculateStartPadding(layoutDirection) + 16.dp,
+                        start = innerPadding.calculateStartPadding(layoutDirection) + ScreenEdgePadding,
                         top = innerPadding.calculateTopPadding(),
-                        end = innerPadding.calculateEndPadding(layoutDirection) + 16.dp,
+                        end = innerPadding.calculateEndPadding(layoutDirection) + ScreenEdgePadding,
                         bottom = innerPadding.calculateBottomPadding() + 16.dp,
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -405,7 +416,7 @@ private fun ModuleRepositorySelector(
 ) {
     var showSheet by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    IconButton(onClick = { showSheet = true }, modifier = modifier) {
+    TopBarIconPill(onClick = { showSheet = true }, modifier = modifier) {
         Icon(Icons.TwoTone.Settings, contentDescription = stringResource(R.string.repo_manage))
     }
     if (showSheet) {

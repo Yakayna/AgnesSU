@@ -3,6 +3,7 @@
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
@@ -15,9 +16,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.MaterialTheme
@@ -25,15 +31,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.paint
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.painter.BitmapPainter
@@ -46,6 +55,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -66,7 +77,7 @@ import com.agnessu.yakayn.ui.navigation.IntentDispatcher
 import com.agnessu.yakayn.ui.navigation.LocalNavigator
 import com.agnessu.yakayn.ui.navigation.Navigator
 import com.agnessu.yakayn.ui.navigation.Route
-import com.agnessu.yakayn.ui.overscroll.StretchOverscrollCompensationState
+import com.agnessu.yakayn.ui.overscroll.StretchOverscrollCompensationScope
 import com.agnessu.yakayn.ui.overscroll.rememberCustomOverscrollFactory
 import com.agnessu.yakayn.ui.screen.AppProfileScreen
 import com.agnessu.yakayn.ui.screen.AppProfileTemplateScreen
@@ -92,18 +103,20 @@ import com.agnessu.yakayn.ui.screen.moduleRepo.OnlineModuleDetailScreen
 import com.agnessu.yakayn.ui.screen.susfs.SuSFSConfigScreen
 import com.agnessu.yakayn.ui.screen.themeSettings.ThemeSettingsScreen
 import com.agnessu.yakayn.ui.theme.BackgroundRenderState
+import com.agnessu.yakayn.ui.theme.CardConfig
 import com.agnessu.yakayn.ui.theme.LocalBackgroundRenderState
 import com.agnessu.yakayn.ui.theme.ThemeConfig
 import com.agnessu.yakayn.ui.util.LocalBackgroundBlurAnchor
 import com.agnessu.yakayn.ui.util.LocalBlurState
+import com.agnessu.yakayn.ui.util.LocalNavigationRailPresentState
 import com.agnessu.yakayn.ui.util.LocalPermissionRequestInterface
 import com.agnessu.yakayn.ui.util.LocalPortraitState
 import com.agnessu.yakayn.ui.util.LocalSnackbarHost
-import com.agnessu.yakayn.ui.util.LocalStretchOverscrollCompensationState
+import com.agnessu.yakayn.ui.util.LocalStretchOverscrollCompensationScope
+import com.agnessu.yakayn.ui.util.LocalTopBarHeightState
 import com.agnessu.yakayn.ui.util.rememberDeviceCornerRadius
 import com.agnessu.yakayn.ui.viewmodel.PredictiveBackAnimation
 import com.agnessu.yakayn.ui.viewmodel.SettingsViewModel
-import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -112,15 +125,22 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
+import top.yukonga.miuix.kmp.blur.BlendColorEntry
+import top.yukonga.miuix.kmp.blur.BlurColors
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.blur.ProgressiveBlur
+import top.yukonga.miuix.kmp.blur.drawBackdrop
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.progressiveBlur
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.blur.textureBlurEffect
+import top.yukonga.miuix.kmp.material.isRenderEffectSupported
 import top.yukonga.miuix.kmp.nav.core.LocalNavTransitionScope
 import top.yukonga.miuix.kmp.nav.core.NavCornerClipMode
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
 import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
 import top.yukonga.miuix.kmp.nav.core.rememberNavBackStack
 import top.yukonga.miuix.kmp.nav.transition.NavSwipeDirection
-import top.yukonga.miuix.kmp.shader.isRenderEffectSupported
 
 @Composable
 fun NavContainer(
@@ -135,13 +155,6 @@ fun NavContainer(
 
     val settings by settingsViewModel.uiState.collectAsStateWithLifecycle()
     val systemDensity = LocalDensity.current
-    val stretchOverscrollCompensationState = remember {
-        StretchOverscrollCompensationState()
-    }
-    val overscrollFactory = rememberCustomOverscrollFactory(
-        compensationState = stretchOverscrollCompensationState,
-    )
-
     val density = remember(systemDensity, settings.dpi) {
         if (settings.dpi <= 0f) {
             systemDensity
@@ -287,9 +300,18 @@ fun NavContainer(
         onResult = permissionRequestInterface::onPermissionRequestCallback,
     )
 
+    val uriHandler = LocalUriHandler.current
+
     CompositionLocalProvider(
-        LocalOverscrollFactory provides overscrollFactory,
-        LocalStretchOverscrollCompensationState provides stretchOverscrollCompensationState,
+        LocalUriHandler provides object : UriHandler {
+            override fun openUri(uri: String) {
+                try {
+                    uriHandler.openUri(uri)
+                } catch (_: IllegalArgumentException) {
+                    Toast.makeText(context, R.string.external_link_open_failed, Toast.LENGTH_SHORT).show()
+                }
+            }
+        },
         LocalPermissionRequestInterface provides permissionRequestInterface,
         LocalNavigator provides navigator,
         LocalRepositoryModuleInstall provides installRepositoryModule,
@@ -687,15 +709,39 @@ private fun ManagerNavEntry(
             ),
     ) {
         val isPortrait = maxWidth < maxHeight || (maxHeight / maxWidth > 1.4f)
+        val overscrollScope = remember { StretchOverscrollCompensationScope() }
         val surfaceContainer = MaterialTheme.colorScheme.surfaceContainer
+        val cardConfig: CardConfig = koinInject()
+        val density = LocalDensity.current
+        val layoutDirection = LocalLayoutDirection.current
+        val navigationRailPresentState = remember { mutableStateOf(false) }
+        val horizontalInsetSides = if (navigationRailPresentState.value && !isPortrait) {
+            WindowInsetsSides.End
+        } else {
+            WindowInsetsSides.Horizontal
+        }
+        val cutoutPadding = WindowInsets.safeDrawing.only(horizontalInsetSides).asPaddingValues()
+        val startCutout = cutoutPadding.calculateStartPadding(layoutDirection)
+        val endCutout = cutoutPadding.calculateEndPadding(layoutDirection)
+        val hasTopBarCutout = startCutout > 0.dp || endCutout > 0.dp
+        val topBarHeightState = remember { mutableIntStateOf(0) }
+        val cutoutBackdrop = if (hasTopBarCutout && useBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            rememberLayerBackdrop()
+        } else {
+            null
+        }
 
         CompositionLocalProvider(
+            LocalOverscrollFactory provides rememberCustomOverscrollFactory(overscrollScope),
+            LocalStretchOverscrollCompensationScope provides overscrollScope,
             LocalPortraitState provides isPortrait,
             LocalBlurState provides rememberMaterial3BlurBackdrop(
                 enableBlur = useBlur,
             ),
             LocalSnackbarHost provides snackBarHostState,
             LocalBackgroundBlurAnchor provides backgroundBlurAnchorCoordinates,
+            LocalTopBarHeightState provides topBarHeightState,
+            LocalNavigationRailPresentState provides navigationRailPresentState,
         ) {
             backgroundRenderState.imagePainter?.let { painter ->
                 val backgroundBitmap = backgroundRenderState.imageBitmap
@@ -707,6 +753,7 @@ private fun ManagerNavEntry(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .then(if (cutoutBackdrop != null) Modifier.layerBackdrop(cutoutBackdrop) else Modifier)
                         .onGloballyPositioned { coordinates ->
                             backgroundBlurAnchorCoordinates = coordinates.takeIf {
                                 it.isAttached
@@ -730,10 +777,66 @@ private fun ManagerNavEntry(
                 modifier = Modifier
                     .fillMaxSize()
                     .windowInsetsPadding(
-                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
+                        WindowInsets.safeDrawing.only(horizontalInsetSides),
                     ),
             ) {
                 content()
+            }
+            val topBarHeightPx = topBarHeightState.intValue
+            if (hasTopBarCutout && topBarHeightPx > 0 && backgroundRenderState.imagePainter != null) {
+                val topBarHeightDp = with(density) { topBarHeightPx.toDp() }
+                val cutoutBlurModifier = when {
+                    themeConfig.isGlassTopAppBarEnabled && cutoutBackdrop != null -> {
+                        val radius = themeConfig.topBarBlurRadius
+                        if (radius > 0) {
+                            Modifier.drawBackdrop(
+                                backdrop = cutoutBackdrop,
+                                shape = { RectangleShape },
+                                progressiveGradient = ProgressiveBlur.Top,
+                                effects = {
+                                    progressiveBlur(
+                                        radiusX = radius * this.density,
+                                        gradient = ProgressiveBlur.Top,
+                                    )
+                                },
+                            )
+                        } else {
+                            Modifier
+                        }
+                    }
+
+                    cutoutBackdrop != null -> {
+                        val blendColor = surfaceContainer.copy(alpha = cardConfig.cardAlpha)
+                        val blurColors = BlurColors(blendColors = listOf(BlendColorEntry(color = blendColor)))
+                        Modifier.drawBackdrop(
+                            backdrop = cutoutBackdrop,
+                            shape = { RectangleShape },
+                            effects = {
+                                textureBlurEffect(blurRadiusX = 25f, colors = blurColors)
+                            },
+                        )
+                    }
+
+                    else -> Modifier.background(surfaceContainer.copy(alpha = cardConfig.cardAlpha))
+                }
+                if (startCutout > 0.dp) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .width(startCutout)
+                            .height(topBarHeightDp)
+                            .then(cutoutBlurModifier),
+                    )
+                }
+                if (endCutout > 0.dp) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .width(endCutout)
+                            .height(topBarHeightDp)
+                            .then(cutoutBlurModifier),
+                    )
+                }
             }
         }
     }
@@ -788,7 +891,7 @@ fun rememberMaterial3BlurBackdrop(
     val backgroundAnchor = LocalBackgroundBlurAnchor.current
 
     return rememberLayerBackdrop {
-        if (themeConfig.isEnableBlurExp) {
+        if (themeConfig.isEnableBlurExp || themeConfig.isGlassTopAppBarEnabled) {
             backgroundRenderState.imagePainter?.let { painter ->
                 val backgroundViewportSize = backgroundAnchor
                     ?.takeIf { it.isAttached && it.size.width > 0 && it.size.height > 0 }
@@ -809,10 +912,14 @@ fun rememberMaterial3BlurBackdrop(
                     ?.takeIf { it > 0 }
                     ?.toFloat()
                     ?: size.width
-                val leadingNavigationWidth =
-                    (backgroundWidth - pagerViewportWidth).coerceAtLeast(0f)
-                val pagerViewportLeft = if (layoutDirection == LayoutDirection.Ltr) {
-                    leadingNavigationWidth
+                val pagerViewportLeft = if (pagerState != null) {
+                    if (layoutDirection == LayoutDirection.Ltr) {
+                        (pagerViewportWidth - size.width).coerceAtLeast(0f)
+                    } else {
+                        (backgroundWidth - pagerViewportWidth).coerceAtLeast(0f)
+                    }
+                } else if (layoutDirection == LayoutDirection.Ltr) {
+                    (backgroundWidth - size.width).coerceAtLeast(0f)
                 } else {
                     0f
                 }

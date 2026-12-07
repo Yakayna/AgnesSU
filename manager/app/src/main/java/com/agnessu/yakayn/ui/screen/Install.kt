@@ -13,8 +13,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,7 +30,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
@@ -42,7 +39,6 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
-import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -68,6 +64,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.agnessu.yakayn.R
 import com.agnessu.yakayn.domain.model.LkmSelection
+import com.agnessu.yakayn.ui.component.AppTopAppBar
 import com.agnessu.yakayn.ui.component.DialogHandle
 import com.agnessu.yakayn.ui.component.HorizontalPagerWithInteraction
 import com.agnessu.yakayn.ui.component.rememberConfirmDialog
@@ -81,7 +78,6 @@ import com.agnessu.yakayn.ui.navigation.LocalNavigator
 import com.agnessu.yakayn.ui.navigation.Route
 import com.agnessu.yakayn.ui.rememberMaterial3BlurBackdrop
 import com.agnessu.yakayn.ui.theme.ThemeConfig
-import com.agnessu.yakayn.ui.theme.blurEffect
 import com.agnessu.yakayn.ui.theme.blurSource
 import com.agnessu.yakayn.ui.util.LocalBlurState
 import com.agnessu.yakayn.ui.util.adaptiveScaffoldWindowInsets
@@ -128,13 +124,10 @@ fun InstallScreen(
         }
     }
 
-    val scrollBehavior =
-        TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
-
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     LaunchedEffect(scrollBehavior) {
-        snapshotFlow { scrollBehavior.state.heightOffsetLimit }
-            .first { it < 0f }
-        scrollBehavior.state.heightOffset = scrollBehavior.state.heightOffsetLimit
+        val collapsedOffset = snapshotFlow { scrollBehavior.state.heightOffsetLimit }.first { it < 0f }
+        scrollBehavior.state.heightOffset = collapsedOffset
     }
 
     Scaffold(
@@ -792,43 +785,38 @@ private fun TopBar(
     selectedTab: Int,
     onTabSelected: (Int) -> Unit,
 ) {
-    Column(modifier = Modifier.blurEffect()) {
-        LargeFlexibleTopAppBar(
-            title = {
-                Text(stringResource(R.string.install))
-            },
-            colors = TopAppBarDefaults.topAppBarColors(
+    AppTopAppBar(
+        containerColor = Color.Transparent,
+        title = {
+            Text(stringResource(R.string.install))
+        },
+        navigationIcon = {
+            AppBackButton(
+                onClick = onBack,
+            )
+        },
+        scrollBehavior = scrollBehavior,
+        belowBar = {
+            PrimaryTabRow(
+                selectedTabIndex = selectedTab.coerceAtMost(1),
                 containerColor = Color.Transparent,
-                scrolledContainerColor = Color.Transparent,
-            ),
-            navigationIcon = {
-                AppBackButton(
-                    onClick = onBack,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Tab(
+                    selected = selectedTab == 0,
+                    onClick = { onTabSelected(0) },
+                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = { Text(stringResource(R.string.Lkm_install_methods)) },
                 )
-            },
-            windowInsets = TopAppBarDefaults.windowInsets.add(WindowInsets(left = 12.dp)),
-            scrollBehavior = scrollBehavior,
-        )
-
-        PrimaryTabRow(
-            selectedTabIndex = selectedTab.coerceAtMost(1),
-            containerColor = Color.Transparent,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Tab(
-                selected = selectedTab == 0,
-                onClick = { onTabSelected(0) },
-                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                text = { Text(stringResource(R.string.Lkm_install_methods)) },
-            )
-            Tab(
-                selected = selectedTab == 1,
-                onClick = { onTabSelected(1) },
-                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                text = { Text(stringResource(R.string.GKI_install_methods)) },
-            )
-        }
-    }
+                Tab(
+                    selected = selectedTab == 1,
+                    onClick = { onTabSelected(1) },
+                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = { Text(stringResource(R.string.GKI_install_methods)) },
+                )
+            }
+        },
+    )
 }
 
 private fun isKoFile(context: Context, uri: Uri): Boolean {

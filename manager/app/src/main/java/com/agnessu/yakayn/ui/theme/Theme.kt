@@ -67,6 +67,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -110,13 +111,15 @@ import com.agnessu.yakayn.ui.util.LocalBackgroundBlurProvided
 import com.agnessu.yakayn.ui.util.LocalBlurState
 import com.agnessu.yakayn.ui.util.LocalPagerPage
 import com.agnessu.yakayn.ui.util.LocalPagerState
-import com.agnessu.yakayn.ui.util.LocalStretchOverscrollCompensationState
+import com.agnessu.yakayn.ui.util.LocalStretchOverscrollCompensationScope
 import org.koin.compose.koinInject
 import top.yukonga.miuix.kmp.blur.BackdropEffectScope
 import top.yukonga.miuix.kmp.blur.BlendColorEntry
 import top.yukonga.miuix.kmp.blur.BlurColors
+import top.yukonga.miuix.kmp.blur.ProgressiveBlur
 import top.yukonga.miuix.kmp.blur.drawBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.progressiveBlur
 import top.yukonga.miuix.kmp.blur.runtimeShaderEffect
 import top.yukonga.miuix.kmp.blur.textureBlurEffect
 
@@ -124,7 +127,6 @@ import top.yukonga.miuix.kmp.blur.textureBlurEffect
 class ThemeConfig(
     private val defaultSeedColor: () -> Int,
 ) {
-    // 主题状态
     var customBackgroundUri by mutableStateOf<Uri?>(null)
     var backgroundDim by mutableFloatStateOf(0f)
     var forceDarkMode by mutableStateOf<Boolean?>(null)
@@ -135,7 +137,6 @@ class ThemeConfig(
     var dynamicColorSpec by mutableStateOf(ColorSpec.SpecVersion.SPEC_2021)
     var dynamicPaletteStyle by mutableStateOf(PaletteStyle.TonalSpot)
 
-    // 背景状态
     var backgroundImageLoaded by mutableStateOf(false)
     var isThemeChanging by mutableStateOf(false)
     var isHighContrastMode by mutableStateOf(false)
@@ -153,6 +154,15 @@ class ThemeConfig(
         }
     var isUseBackgroundSeedColor by mutableStateOf(false)
     var bottomBarStyle by mutableStateOf(BottomBarStyle.MATERIAL3_EXPRESSIVE)
+    internal var preferGlassTopAppBar by mutableStateOf(false)
+    val canEnableGlassTopAppBar: Boolean
+        get() = isEnableBlur && customBackgroundUri != null
+
+    val isGlassTopAppBarEnabled: Boolean
+        get() = canEnableGlassTopAppBar && preferGlassTopAppBar
+
+    var topBarBlurRadius by mutableIntStateOf(DefaultTopBarBlurRadius)
+        internal set
 
     fun resetBackgroundState() {
         backgroundImageLoaded = false
@@ -171,6 +181,11 @@ class ThemeConfig(
         isThemeChanging = false
     }
 }
+
+private const val DefaultTopBarBlurRadius = 25
+internal val TopBarBlurRadiusRange = 0..60
+private const val GlassTopAppBarKey = "enable_new_top_bar"
+private const val TopBarBlurRadiusKey = "top_bar_blur_radius"
 
 private val BuiltinspaceFontFamily = FontFamily(
     Font(com.agnessu.yakayn.R.font.jetbrains_mono),
@@ -227,6 +242,20 @@ class BackgroundManager(
     fun saveEnableBlur(enable: Boolean) {
         config.isEnableBlur = enable
         settings.putBoolean("enable_blur", enable)
+    }
+
+    fun saveGlassTopAppBarEnabled(enabled: Boolean) {
+        if (enabled && !config.canEnableGlassTopAppBar) return
+        config.preferGlassTopAppBar = enabled
+        settings.putBoolean(GlassTopAppBarKey, enabled)
+    }
+
+    fun updateTopBarBlurRadius(radius: Int) {
+        config.topBarBlurRadius = radius.coerceIn(TopBarBlurRadiusRange)
+    }
+
+    fun saveTopBarBlurRadius() {
+        settings.putInt(TopBarBlurRadiusKey, config.topBarBlurRadius)
     }
 
     fun saveEnableBlurExp(enable: Boolean) {
@@ -298,6 +327,8 @@ class BackgroundManager(
         }
 
         config.backgroundDim = prefs.getFloat("background_dim", 0f).coerceIn(0f, 1f)
+        config.preferGlassTopAppBar = prefs.getBoolean(GlassTopAppBarKey, false)
+        config.topBarBlurRadius = prefs.getInt(TopBarBlurRadiusKey, DefaultTopBarBlurRadius).coerceIn(TopBarBlurRadiusRange)
         config.isEnableBlurExp = prefs.getBoolean("enable_blur_exp", false)
         config.isUseBackgroundSeedColor = prefs.getBoolean("use_background_seed_color", false)
         config.isHighContrastMode = prefs.getBoolean("high_contrast_mode", false)
@@ -359,7 +390,6 @@ fun KernelSUTheme(
     val context = LocalContext.current
     val systemIsDark = isSystemInDarkTheme()
 
-    // 初始化主题
     ThemeInitializer(
         context = context,
         systemIsDark = systemIsDark,
@@ -370,7 +400,6 @@ fun KernelSUTheme(
         settings = settings,
     )
 
-    // 创建颜色方案
     val colorScheme = createColorScheme(
         resolvedDarkTheme,
         resolvedDynamicColor,
@@ -378,7 +407,6 @@ fun KernelSUTheme(
         backgroundRenderState,
     )
 
-    // 系统栏样式
     SystemBarController(resolvedDarkTheme)
 
     val systemDensity = LocalDensity.current
@@ -443,7 +471,6 @@ private fun ThemeInitializer(
     cardConfig: CardConfig,
     settings: AppSettingsRepository,
 ) {
-    // 处理系统主题变化
     LaunchedEffect(systemIsDark) {
         if (themeConfig.forceDarkMode == null) {
             cardConfig.apply {
@@ -454,7 +481,6 @@ private fun ThemeInitializer(
         }
     }
 
-    // 初始加载配置
     LaunchedEffect(Unit) {
         // Composition can start before application startup has finished preloading
         // DataStore. Read it here first so the persisted background URI is never
@@ -543,7 +569,6 @@ private fun BackgroundLayer(
         }
     }
 
-    // 默认背景
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -598,6 +623,8 @@ fun Modifier.blurSource(): Modifier {
  * @param compensateVerticalOverscroll reverse vertical stretch in the sampled background
  * @param useFixedSurfaceBoundsForOverscroll use this surface's bounds with the published stretch
  * amount; fixed navigation surfaces use this to stay visually stationary outside the scroller
+ * @param progressiveGradient optional direction and falloff for the backdrop blur
+ * @param blurRadiusDp blur radius in dp at full strength
  * @return modified modifier
  */
 @Composable
@@ -605,6 +632,8 @@ fun Modifier.blurEffect(
     compensateHorizontalOverscroll: Boolean = true,
     compensateVerticalOverscroll: Boolean = false,
     useFixedSurfaceBoundsForOverscroll: Boolean = false,
+    progressiveGradient: ProgressiveBlur? = null,
+    blurRadiusDp: Float = 25f,
 ): Modifier {
     val themeConfig = koinInject<ThemeConfig>()
     val cardConfig = koinInject<CardConfig>()
@@ -618,14 +647,17 @@ fun Modifier.blurEffect(
 
     val renderState = LocalBackgroundRenderState.current
     val backgroundAnchor = LocalBackgroundBlurAnchor.current
-    val stretchOverscrollState = LocalStretchOverscrollCompensationState.current
+    val stretchOverscrollState = LocalStretchOverscrollCompensationScope.current?.stateFor(LocalView.current)
     var coordinates by remember {
         mutableStateOf<LayoutCoordinates?>(null)
     }
+    val panelBounds = remember { PanelLayoutBounds() }
 
     return LocalBlurState.current?.let { backdrop ->
         // 0.8f like haze, for material design without custom background enable
-        val blurTintAlpha = if (cardConfig.isCustomBackgroundEnabled) {
+        val blurTintAlpha = if (themeConfig.isGlassTopAppBarEnabled) {
+            0.0f
+        } else if (cardConfig.isCustomBackgroundEnabled) {
             cardConfig.cardAlpha
         } else {
             0.8f
@@ -633,27 +665,31 @@ fun Modifier.blurEffect(
 
         val blendColor =
             MaterialTheme.colorScheme.surfaceContainer.copy(alpha = blurTintAlpha)
+        val colors = BlurColors(blendColors = listOf(BlendColorEntry(color = blendColor)))
 
         this.then(
             Modifier
                 .onGloballyPositioned { newCoordinates ->
                     coordinates = newCoordinates.takeIf { it.isAttached }
+                    panelBounds.update(newCoordinates)
                 }
                 .drawBackdrop(
                     backdrop = backdrop,
                     shape = { RectangleShape },
+                    progressiveGradient = progressiveGradient,
                     effects = {
                         renderState.blurFrameTick
                         stretchOverscrollState?.version
+                        panelBounds.bounds
 
-                        textureBlurEffect(
-                            blurRadiusX = 25f,
-                            colors = BlurColors(
-                                blendColors = listOf(
-                                    BlendColorEntry(color = blendColor),
-                                ),
-                            ),
-                        )
+                        if (progressiveGradient == null) {
+                            textureBlurEffect(blurRadiusX = blurRadiusDp, colors = colors)
+                        } else {
+                            progressiveBlur(
+                                radiusX = blurRadiusDp * density,
+                                gradient = progressiveGradient,
+                            )
+                        }
 
                         val boundsInBackground =
                             coordinates?.boundsInBackgroundNow(backgroundAnchor)
@@ -693,6 +729,7 @@ private fun Modifier.renderBackgroundFallback(
     var coordinates by remember {
         mutableStateOf<LayoutCoordinates?>(null)
     }
+    val panelBounds = remember { PanelLayoutBounds() }
 
     val backgroundColor = MaterialTheme.colorScheme.surfaceContainer
     val dimColor = backgroundColor.copy(alpha = themeConfig.backgroundDim)
@@ -701,7 +738,7 @@ private fun Modifier.renderBackgroundFallback(
     val pagerPage = LocalPagerPage.current
     val pagerState = if (pagerPage != null) LocalPagerState.current else null
     val layoutDirection = LocalLayoutDirection.current
-    val stretchOverscrollState = LocalStretchOverscrollCompensationState.current
+    val stretchOverscrollState = LocalStretchOverscrollCompensationScope.current?.stateFor(LocalView.current)
     val stretchRenderer = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             StretchBackgroundRenderer()
@@ -713,10 +750,12 @@ private fun Modifier.renderBackgroundFallback(
     return this
         .onGloballyPositioned { newCoordinates ->
             coordinates = newCoordinates.takeIf { it.isAttached }
+            panelBounds.update(newCoordinates)
         }
         .drawWithContent {
             renderState.blurFrameTick
             stretchOverscrollState?.version
+            panelBounds.bounds
 
             val boundsInBackground = coordinates?.boundsInBackgroundNow(backgroundAnchor)
                 ?: coordinates?.localBoundsInWindowNow()
@@ -850,6 +889,19 @@ private fun Rect.mapToBitmapBounds(
     )
 }
 
+private class PanelLayoutBounds {
+    var bounds: Rect? by mutableStateOf<Rect?>(null)
+        private set
+
+    fun update(coordinates: LayoutCoordinates?) {
+        val attached = coordinates?.takeIf { it.isAttached } ?: return
+        if (attached.size.width <= 0 || attached.size.height <= 0) return
+
+        val newBounds = attached.localBoundsInWindowNow() ?: return
+        if (bounds != newBounds) bounds = newBounds
+    }
+}
+
 @Composable
 fun Modifier.renderBackgroundBlur(
     tintColor: Color? = null,
@@ -865,11 +917,13 @@ fun Modifier.renderBackgroundBlur(
         mutableStateOf<LayoutCoordinates?>(null)
     }
 
+    val panelBounds = remember { PanelLayoutBounds() }
+
     val tintColor = (tintColor ?: MaterialTheme.colorScheme.surfaceBright).copy(
         alpha = cardConfig.cardAlpha,
     )
     val backgroundBlurAnchor = LocalBackgroundBlurAnchor.current
-    val stretchOverscrollState = LocalStretchOverscrollCompensationState.current
+    val stretchOverscrollState = LocalStretchOverscrollCompensationScope.current?.stateFor(LocalView.current)
     val stretchRenderer = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             StretchBackgroundRenderer()
@@ -881,10 +935,12 @@ fun Modifier.renderBackgroundBlur(
     return this
         .onGloballyPositioned { newCoordinates ->
             coordinates = newCoordinates.takeIf { it.isAttached }
+            panelBounds.update(newCoordinates)
         }
         .drawWithContent {
             renderState.blurFrameTick
             stretchOverscrollState?.version
+            panelBounds.bounds
 
             val currentBitmap = renderState.blurImageBitmap
             val currentBoundsInBackground = coordinates?.boundsInBackgroundNow(backgroundBlurAnchor)
@@ -920,6 +976,17 @@ fun Modifier.renderBackgroundBlur(
                     )
                 }
 
+                drawRect(
+                    color = tintColor,
+                    blendMode = BlendMode.SrcOver,
+                )
+            } else {
+                // Neither the blurred background nor this node's place in it is known on the
+                // frame it first draws, and without the tint the surface is simply missing for
+                // that frame - which reads as a flash when something is composed mid transition,
+                // as the search field is each time the shared top bar changes hands. Blurring
+                // barely moves the average brightness, so the tint on its own stands in closely
+                // until the backdrop arrives.
                 drawRect(
                     color = tintColor,
                     blendMode = BlendMode.SrcOver,
@@ -1080,7 +1147,7 @@ private fun BackdropEffectScope.stretchOverscrollCompensationEffect(
     boundsInBackground: Rect,
     compensation: StretchBitmapCompensation,
 ) {
-    val inputScale = downscaleFactor.coerceAtLeast(1).toFloat()
+    val inputScale = downscaleFactor.coerceAtLeast(1f)
     val inputPadding = padding
 
     runtimeShaderEffect(

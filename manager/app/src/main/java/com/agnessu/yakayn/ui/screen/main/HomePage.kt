@@ -20,11 +20,13 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -57,8 +59,6 @@ import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Scaffold
@@ -97,8 +97,10 @@ import com.agnessu.yakayn.domain.model.ManagerUpdateChannel
 import com.agnessu.yakayn.domain.model.ManagerUpdateInfo
 import com.agnessu.yakayn.domain.usecase.EnqueueManagerUpdateUseCase
 import com.agnessu.yakayn.magica.MagicaService
+import com.agnessu.yakayn.ui.component.AppTopAppBar
 import com.agnessu.yakayn.ui.component.KsuIsValid
 import com.agnessu.yakayn.ui.component.SwipeableSnackbarHost
+import com.agnessu.yakayn.ui.component.TopBarIconPill
 import com.agnessu.yakayn.ui.component.WarningCard
 import com.agnessu.yakayn.ui.component.rememberConfirmDialog
 import com.agnessu.yakayn.ui.component.rememberLoadingDialog
@@ -108,10 +110,12 @@ import com.agnessu.yakayn.ui.navigation.LocalNavigator
 import com.agnessu.yakayn.ui.navigation.Route
 import com.agnessu.yakayn.ui.screen.LabelText
 import com.agnessu.yakayn.ui.theme.CardConfig
+import com.agnessu.yakayn.ui.theme.ScreenEdgePadding
 import com.agnessu.yakayn.ui.theme.ThemeConfig
 import com.agnessu.yakayn.ui.theme.blurEffect
 import com.agnessu.yakayn.ui.theme.blurSource
 import com.agnessu.yakayn.ui.util.LocalPermissionRequestInterface
+import com.agnessu.yakayn.ui.util.LocalSelectedPage
 import com.agnessu.yakayn.ui.util.LocalSnackbarHost
 import com.agnessu.yakayn.ui.util.adaptiveScaffoldWindowInsets
 import com.agnessu.yakayn.ui.util.downloader.downloadManagerUpdate
@@ -152,12 +156,8 @@ fun HomePage(
 
     ReportDrawnWhen { uiState.isInitialDataLoaded }
 
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
-        rememberTopAppBarState(
-            initialHeightOffset = -154f,
-            initialHeightOffsetLimit = -154f, // from debugger
-        ),
-    )
+    val topAppBarState = rememberTopAppBarState()
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(topAppBarState)
     val scrollState = rememberScrollState()
     val navigator = LocalNavigator.current
     val loadingDialog = rememberLoadingDialog()
@@ -173,7 +173,7 @@ fun HomePage(
         },
         containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        contentWindowInsets = adaptiveScaffoldWindowInsets(includeBottom = false),
+        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
         snackbarHost = {
             SwipeableSnackbarHost(
                 modifier = Modifier.padding(bottom = bottomPadding),
@@ -187,10 +187,13 @@ fun HomePage(
                 .blurSource()
                 .nestedScroll(scrollBehavior.nestedScrollConnection)
                 .verticalScroll(scrollState)
+                // the scaffold's own padding carries the horizontal safe-drawing insets, so the
+                // gutter is measured from the display's safe area rather than its edge
+                .padding(innerPadding)
                 .padding(
-                    top = innerPadding.calculateTopPadding() + 2.dp,
-                    start = 16.dp,
-                    end = 16.dp,
+                    top = 2.dp,
+                    start = ScreenEdgePadding,
+                    end = ScreenEdgePadding,
                 ),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
@@ -431,7 +434,7 @@ private fun ManagerUpdateCardContent(updateInfo: ManagerUpdateInfo) {
 
     WarningCard(
         message = message,
-        color = MaterialTheme.colorScheme.outlineVariant,
+        color = MaterialTheme.colorScheme.inverseSurface,
         icon = {
             Icon(
                 imageVector = Icons.TwoTone.Info,
@@ -474,36 +477,19 @@ private fun TopBar(
     onReboot: (String) -> Unit,
     scrollBehavior: TopAppBarScrollBehavior? = null,
 ) {
-    val themeConfig: ThemeConfig = koinInject()
-    val cardConfig: CardConfig = koinInject()
     val navigator = LocalNavigator.current
 
-    LargeFlexibleTopAppBar(
-        modifier = Modifier.blurEffect(),
+    AppTopAppBar(
         title = {
             Text(
                 text = "AgnesSU <3 ",
             )
         },
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor =
-                if (themeConfig.isEnableBlur) {
-                    Color.Transparent
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainer.copy(cardConfig.cardAlpha)
-                },
-            scrolledContainerColor =
-                if (themeConfig.isEnableBlur) {
-                    Color.Transparent
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainer.copy(cardConfig.cardAlpha)
-                },
-        ),
         actions = {
             if (uiState.isCoreDataLoaded) {
                 // SuSFS 配置按钮
                 if (uiState.systemInfo.susfsVersionSupported) {
-                    IconButton(onClick = {
+                    TopBarIconPill(onClick = {
                         navigator.push(Route.SuSFSConfig)
                     }) {
                         Icon(
@@ -517,7 +503,7 @@ private fun TopBar(
                 var showDropdown by remember { mutableStateOf(false) }
                 KsuIsValid(uiState.systemStatus) {
                     if (uiState.systemStatus.isRootAvailable) {
-                        IconButton(onClick = {
+                        TopBarIconPill(onClick = {
                             showDropdown = true
                         }) {
                             Icon(
@@ -555,7 +541,6 @@ private fun TopBar(
                 }
             }
         },
-        windowInsets = TopAppBarDefaults.windowInsets.add(WindowInsets(left = 12.dp)),
         scrollBehavior = scrollBehavior,
     )
 }

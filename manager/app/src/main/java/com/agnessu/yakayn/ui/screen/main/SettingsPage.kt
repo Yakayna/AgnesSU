@@ -17,10 +17,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -52,7 +54,6 @@ import androidx.compose.material.icons.twotone.VerifiedUser
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
@@ -81,12 +82,14 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.agnessu.yakayn.BuildConfig
 import com.agnessu.yakayn.R
 import com.agnessu.yakayn.domain.usecase.GenerateBugreportUseCase
+import com.agnessu.yakayn.ui.component.AppTopAppBar
 import com.agnessu.yakayn.ui.component.ConfirmResult
 import com.agnessu.yakayn.ui.component.SwipeableSnackbarHost
 import com.agnessu.yakayn.ui.component.rememberConfirmDialog
@@ -102,6 +105,7 @@ import com.agnessu.yakayn.ui.theme.CardConfig
 import com.agnessu.yakayn.ui.theme.ThemeConfig
 import com.agnessu.yakayn.ui.theme.blurEffect
 import com.agnessu.yakayn.ui.theme.blurSource
+import com.agnessu.yakayn.ui.util.LocalSelectedPage
 import com.agnessu.yakayn.ui.util.LocalSnackbarHost
 import com.agnessu.yakayn.ui.util.adaptiveScaffoldWindowInsets
 import com.agnessu.yakayn.ui.util.showReplacingSnackbar
@@ -147,11 +151,12 @@ fun SettingsPage(bottomPadding: Dp) {
         },
         containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        contentWindowInsets = adaptiveScaffoldWindowInsets(includeBottom = false),
+        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
     ) { innerPadding ->
         val loadingDialog = rememberLoadingDialog()
         var showBottomsheet by remember { mutableStateOf(false) }
         val logSaved = stringResource(R.string.log_saved)
+        val operationFailed = stringResource(R.string.operation_failed)
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
         val exportBugreportLauncher = rememberLauncherForActivityResult(
@@ -160,13 +165,23 @@ fun SettingsPage(bottomPadding: Dp) {
             if (uri == null) return@rememberLauncherForActivityResult
             scope.launch(Dispatchers.IO) {
                 loadingDialog.show()
-                context.contentResolver.openOutputStream(uri)?.use { output ->
-                    generateBugreport().inputStream().use {
-                        it.copyTo(output)
+                val message = try {
+                    val output = context.contentResolver.openOutputStream(uri)
+                        ?: error("Failed to open output stream for $uri")
+                    output.use { out ->
+                        generateBugreport().inputStream().use { input ->
+                            input.copyTo(out)
+                        }
                     }
+                    logSaved
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    e.message?.let { "$operationFailed: $it" } ?: operationFailed
+                } finally {
+                    loadingDialog.hide()
                 }
-                loadingDialog.hide()
-                snackBarHost.showReplacingSnackbar(logSaved)
+                snackBarHost.showReplacingSnackbar(message)
             }
         }
 
@@ -740,28 +755,10 @@ enum class UninstallType(@param:StringRes val title: Int, @param:StringRes val m
 private fun TopBar(
     scrollBehavior: TopAppBarScrollBehavior? = null,
 ) {
-    val themeConfig: ThemeConfig = koinInject()
-    val cardConfig: CardConfig = koinInject()
-    LargeFlexibleTopAppBar(
-        modifier = Modifier.blurEffect(),
+    AppTopAppBar(
         title = {
             Text(text = stringResource(R.string.settings))
         },
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor =
-                if (themeConfig.isEnableBlur) {
-                    Color.Transparent
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainer.copy(cardConfig.cardAlpha)
-                },
-            scrolledContainerColor =
-                if (themeConfig.isEnableBlur) {
-                    Color.Transparent
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainer.copy(cardConfig.cardAlpha)
-                },
-        ),
-        windowInsets = TopAppBarDefaults.windowInsets.add(WindowInsets(left = 12.dp)),
         scrollBehavior = scrollBehavior,
     )
 }

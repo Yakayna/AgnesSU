@@ -8,8 +8,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -17,7 +15,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
@@ -28,7 +25,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
-import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,19 +41,20 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import com.agnessu.yakayn.R
+import com.agnessu.yakayn.ui.component.AppTopAppBar
 import com.agnessu.yakayn.ui.component.HorizontalPagerWithInteraction
 import com.agnessu.yakayn.ui.component.SwipeableSnackbarHost
+import com.agnessu.yakayn.ui.component.appTopAppBarContainerColor
 import com.agnessu.yakayn.ui.component.settings.AppBackButton
 import com.agnessu.yakayn.ui.navigation.LocalNavigator
 import com.agnessu.yakayn.ui.screen.susfs.subpages.OpenRedirectTab
+import com.agnessu.yakayn.ui.screen.susfs.subpages.PriorityUidFilterTab
 import com.agnessu.yakayn.ui.screen.susfs.subpages.StandardFeaturesTab
 import com.agnessu.yakayn.ui.screen.susfs.subpages.StatusTab
 import com.agnessu.yakayn.ui.screen.susfs.subpages.SusKstatTab
 import com.agnessu.yakayn.ui.screen.susfs.subpages.SusMapTab
 import com.agnessu.yakayn.ui.screen.susfs.subpages.SusPathTab
-import com.agnessu.yakayn.ui.theme.CardConfig
-import com.agnessu.yakayn.ui.theme.ThemeConfig
-import com.agnessu.yakayn.ui.theme.blurEffect
+import com.agnessu.yakayn.ui.screen.susfs.subpages.SusPathUidFilterTab
 import com.agnessu.yakayn.ui.theme.blurSource
 import com.agnessu.yakayn.ui.util.ActivityResumeEffect
 import com.agnessu.yakayn.ui.util.LocalSnackbarHost
@@ -67,7 +64,6 @@ import com.agnessu.yakayn.ui.viewmodel.SuSFSUiAction
 import com.agnessu.yakayn.ui.viewmodel.SuSFSUiEvent
 import com.agnessu.yakayn.ui.viewmodel.SuSFSViewModel
 import com.agnessu.yakayn.ui.viewmodel.awaitSuSFSBoolean
-import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 private class SuSFSConfigSubpage(
@@ -79,16 +75,13 @@ private class SuSFSConfigSubpage(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SuSFSConfigScreen() {
-    val themeConfig: ThemeConfig = koinInject()
-    val cardConfig: CardConfig = koinInject()
     val configHelper = koinViewModel<SuSFSViewModel>()
     val navigator = LocalNavigator.current
     val snackBarHost = LocalSnackbarHost.current
-    val topAppBarState = rememberTopAppBarState()
     val coroutineScope = rememberCoroutineScope()
     var isRefreshing by remember { mutableStateOf(false) }
     var configEnabled by remember { mutableStateOf<Boolean?>(null) }
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(topAppBarState)
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val operationFailedMsg = stringResource(R.string.susfs_operation_failed)
     val pullRefreshState = rememberPullToRefreshState()
     val refreshCoordinator = remember(coroutineScope, configHelper) {
@@ -200,6 +193,26 @@ fun SuSFSConfigScreen() {
                 onRegisterRefresh = onRegisterRefresh,
             )
         },
+        SuSFSConfigSubpage(
+            requirePersist = true,
+            title = stringResource(R.string.susfs_priority_uid_filter_title),
+        ) { innerPadding, nestedScrollConnection ->
+            PriorityUidFilterTab(
+                nestedScrollConnection = nestedScrollConnection,
+                innerPadding = innerPadding,
+                onRegisterRefresh = onRegisterRefresh,
+            )
+        },
+        SuSFSConfigSubpage(
+            requirePersist = true,
+            title = stringResource(R.string.susfs_sus_path_uid_filter_title),
+        ) { innerPadding, nestedScrollConnection ->
+            SusPathUidFilterTab(
+                nestedScrollConnection = nestedScrollConnection,
+                innerPadding = innerPadding,
+                onRegisterRefresh = onRegisterRefresh,
+            )
+        },
     )
     val defaultPage = subpages.indexOfFirst { !it.requirePersist }.coerceAtLeast(0)
     val pagerState = rememberPagerState(
@@ -212,10 +225,6 @@ fun SuSFSConfigScreen() {
     val selectedTabIndex = visibleSubpages
         .indexOfFirst { it.index == pagerState.currentPage }
         .coerceAtLeast(0)
-
-    LaunchedEffect(Unit) {
-        scrollBehavior.state.heightOffset = scrollBehavior.state.heightOffsetLimit
-    }
 
     ActivityResumeEffect(refreshCoordinator) {
         refreshCoordinator.refresh(forceRefresh = true) { config ->
@@ -231,76 +240,56 @@ fun SuSFSConfigScreen() {
 
     Scaffold(
         topBar = {
-            Column(modifier = Modifier.blurEffect()) {
-                LargeFlexibleTopAppBar(
-                    title = { Text(stringResource(R.string.susfs_config_title)) },
-                    scrollBehavior = scrollBehavior,
-                    navigationIcon = {
-                        AppBackButton(
-                            onClick = {
-                                navigator.pop()
-                            },
-                        )
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors().copy(
-                        containerColor =
-                            if (themeConfig.isEnableBlur) {
-                                Color.Transparent
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainer.copy(cardConfig.cardAlpha)
-                            },
-                        scrolledContainerColor =
-                            if (themeConfig.isEnableBlur) {
-                                Color.Transparent
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainer.copy(cardConfig.cardAlpha)
-                            },
-                    ),
-                    windowInsets = TopAppBarDefaults.windowInsets.add(WindowInsets(left = 12.dp)),
-                )
-
-                PrimaryScrollableTabRow(
-                    selectedTabIndex = selectedTabIndex,
-                    containerColor =
-                        if (themeConfig.isEnableBlur) {
-                            Color.Transparent
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainer.copy(cardConfig.cardAlpha)
+            AppTopAppBar(
+                title = {
+                    Text(stringResource(R.string.susfs_config_title))
+                },
+                scrollBehavior = scrollBehavior,
+                navigationIcon = {
+                    AppBackButton(
+                        onClick = {
+                            navigator.pop()
                         },
-                    edgePadding = 0.dp,
-                    minTabWidth = 0.dp,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    subpages.forEachIndexed { index, subpage ->
-                        val tabVisible = !subpage.requirePersist || configEnabled == true
-                        AnimatedVisibility(
-                            visible = tabVisible,
-                            enter = fadeIn() + expandHorizontally(expandFrom = Alignment.Start),
-                            exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.Start),
-                        ) {
-                            Tab(
-                                selected = tabVisible && pagerState.currentPage == index,
-                                onClick = {
-                                    coroutineScope.launch {
-                                        pagerState.animateScrollToPage(index)
-                                    }
-                                },
-                                modifier = Modifier.widthIn(
-                                    min = TabRowDefaults.ScrollableTabRowMinTabWidth,
-                                ),
-                                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                text = { Text(subpage.title) },
-                            )
+                    )
+                },
+                belowBar = {
+                    PrimaryScrollableTabRow(
+                        selectedTabIndex = selectedTabIndex,
+                        containerColor = appTopAppBarContainerColor(),
+                        edgePadding = 0.dp,
+                        minTabWidth = 0.dp,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        subpages.forEachIndexed { index, subpage ->
+                            val tabVisible = !subpage.requirePersist || configEnabled == true
+                            AnimatedVisibility(
+                                visible = tabVisible,
+                                enter = fadeIn() + expandHorizontally(expandFrom = Alignment.Start),
+                                exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.Start),
+                            ) {
+                                Tab(
+                                    selected = tabVisible && pagerState.currentPage == index,
+                                    onClick = {
+                                        coroutineScope.launch {
+                                            pagerState.animateScrollToPage(index)
+                                        }
+                                    },
+                                    modifier = Modifier.widthIn(
+                                        min = TabRowDefaults.ScrollableTabRowMinTabWidth,
+                                    ),
+                                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    text = { Text(subpage.title) },
+                                )
+                            }
                         }
                     }
-                }
-
-                BackHandler(
-                    enabled = pagerState.currentPage != defaultPage,
-                ) {
-                    coroutineScope.launch {
-                        pagerState.animateScrollToPage(defaultPage)
-                    }
+                },
+            )
+            BackHandler(
+                enabled = pagerState.currentPage != defaultPage,
+            ) {
+                coroutineScope.launch {
+                    pagerState.animateScrollToPage(defaultPage)
                 }
             }
         },

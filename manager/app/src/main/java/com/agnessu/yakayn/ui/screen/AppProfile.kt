@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,7 +29,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -65,11 +62,13 @@ import com.agnessu.yakayn.domain.model.AppControlAction
 import com.agnessu.yakayn.domain.model.AppProfile
 import com.agnessu.yakayn.domain.model.InstalledApp
 import com.agnessu.yakayn.domain.model.InstalledAppGroup
+import com.agnessu.yakayn.ui.component.AppTopAppBar
 import com.agnessu.yakayn.ui.component.PackageIcon
 import com.agnessu.yakayn.ui.component.SwipeableSnackbarHost
 import com.agnessu.yakayn.ui.component.profile.AppProfileConfig
 import com.agnessu.yakayn.ui.component.profile.RootProfileConfig
 import com.agnessu.yakayn.ui.component.profile.TemplateConfig
+import com.agnessu.yakayn.ui.component.rememberCollapsedTopAppBarState
 import com.agnessu.yakayn.ui.component.settings.AppBackButton
 import com.agnessu.yakayn.ui.component.settings.SegmentedColumn
 import com.agnessu.yakayn.ui.component.settings.SettingsBaseWidget
@@ -80,6 +79,7 @@ import com.agnessu.yakayn.ui.component.settings.lazySegmentColumn
 import com.agnessu.yakayn.ui.navigation.LocalNavigator
 import com.agnessu.yakayn.ui.navigation.Route
 import com.agnessu.yakayn.ui.theme.CardConfig
+import com.agnessu.yakayn.ui.theme.ScreenEdgePadding
 import com.agnessu.yakayn.ui.theme.ThemeConfig
 import com.agnessu.yakayn.ui.theme.blurEffect
 import com.agnessu.yakayn.ui.theme.blurSource
@@ -106,10 +106,11 @@ fun AppProfileScreen(
     uid: Int,
     packageName: String,
 ) {
-    val cardConfig: CardConfig = koinInject()
     val navigator = LocalNavigator.current
     val snackBarHost = LocalSnackbarHost.current
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
+        rememberCollapsedTopAppBarState(hasSubtitle = true),
+    )
     val scope = rememberCoroutineScope()
     val viewModel =
         koinViewModel<AppProfileViewModel>(parameters = { parametersOf(uid, packageName) })
@@ -151,37 +152,24 @@ fun AppProfileScreen(
         return
     }
 
-    val colorScheme = MaterialTheme.colorScheme
-    val cardColor = if (cardConfig.isCustomBackgroundEnabled) {
-        Color.Transparent
-    } else {
-        colorScheme.surfaceContainer
-    }
+    val cardConfig: CardConfig = koinInject()
+    val containerColor = if (cardConfig.isCustomBackgroundEnabled) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer
 
     Scaffold(
         topBar = {
-            LargeFlexibleTopAppBar(
-                modifier = Modifier.blurEffect(),
+            AppTopAppBar(
+                containerColor = containerColor,
                 title = {
                     Text(
                         text = appGroup.mainApp.label,
                     )
                 },
-                subtitle = {
-                    Text(
-                        text = appGroup.mainApp.displayIdentifier,
-                    )
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = cardColor,
-                    scrolledContainerColor = cardColor,
-                ),
+                subtitle = { Text(appGroup.mainApp.displayIdentifier) },
                 navigationIcon = {
                     AppBackButton(
                         onClick = dropUnlessResumed { navigator.pop() },
                     )
                 },
-                windowInsets = TopAppBarDefaults.windowInsets.add(WindowInsets(left = 12.dp)),
                 scrollBehavior = scrollBehavior,
             )
         },
@@ -271,7 +259,7 @@ private fun AppProfileInner(
         item {
             if (isSpecial) {
                 SettingsBaseWidget(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = ScreenEdgePadding, vertical = 8.dp),
                     title = appGroup.mainApp.label,
                     description = appGroup.mainApp.displayIdentifier,
                     iconPlaceholder = false,
@@ -281,7 +269,7 @@ private fun AppProfileInner(
                 )
             } else {
                 SettingsDropdownWidget(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = ScreenEdgePadding, vertical = 8.dp),
                     title = appGroup.mainApp.label,
                     description = appGroup.mainApp.displayIdentifier,
                     iconPlaceholder = false,
@@ -310,7 +298,7 @@ private fun AppProfileInner(
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .padding(horizontal = ScreenEdgePadding, vertical = 8.dp),
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surfaceBright.copy(
                         alpha = cardConfig.cardAlpha,
@@ -350,7 +338,7 @@ private fun AppProfileInner(
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp)
+                                .padding(horizontal = ScreenEdgePadding)
                                 .padding(top = 8.dp)
                                 .clip(RoundedCornerShape(16.dp))
                                 .renderBackgroundBlur(MaterialTheme.colorScheme.surfaceBright),
@@ -430,7 +418,7 @@ private fun AppProfileInner(
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp)
+                                .padding(horizontal = ScreenEdgePadding)
                                 .padding(top = 8.dp)
                                 .clip(RoundedCornerShape(16.dp))
                                 .renderBackgroundBlur(MaterialTheme.colorScheme.surfaceBright),
@@ -457,7 +445,7 @@ private fun AppProfileInner(
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp)
+                                    .padding(horizontal = ScreenEdgePadding)
                                     .padding(top = 8.dp),
                                 shape = RoundedCornerShape(16.dp),
                                 color = MaterialTheme.colorScheme.surfaceBright.copy(
