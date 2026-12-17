@@ -1,0 +1,59 @@
+name: Build Shark Runners
+
+# Rebuilds the patched Shark exploit runners (vendored under shark/) and
+# uploads them as an artifact. The compiled binaries are then committed to
+# manager/app/src/main/jniLibs/arm64-v8a/ (same model as Shark-en: source in
+# the repo, prebuilt runners shipped in the APK).
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'shark/**'
+      - '.github/workflows/build-shark-runners.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  runners:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Rust target
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.98.1 --profile minimal --target aarch64-linux-android
+          echo "SHARK_CARGO=+1.98.1" >> "$GITHUB_ENV"
+
+      - name: Install NDK r28c
+        run: |
+          set -euo pipefail
+          NDK_ROOT="$RUNNER_TEMP/android-ndk-r28c"
+          if [ ! -d "$NDK_ROOT" ]; then
+            curl -fsSL -o "$RUNNER_TEMP/ndk.zip" \
+              https://dl.google.com/android/repository/android-ndk-r28c-linux.zip
+            unzip -q "$RUNNER_TEMP/ndk.zip" -d "$RUNNER_TEMP"
+          fi
+          echo "ANDROID_NDK_HOME=$NDK_ROOT" >> "$GITHUB_ENV"
+
+      - name: Build runners
+        run: bash shark/build_runners.sh
+
+      - name: Upload runners
+        uses: actions/upload-artifact@v7
+        with:
+          name: shark-runners
+          if-no-files-found: error
+          path: |
+            manager/app/src/main/jniLibs/arm64-v8a/libk61269.so
+            manager/app/src/main/jniLibs/arm64-v8a/libk61238.so
+            manager/app/src/main/jniLibs/arm64-v8a/libk61258.so
+            manager/app/src/main/jniLibs/arm64-v8a/libk66118.so
+            manager/app/src/main/jniLibs/arm64-v8a/libk61821.so
+            manager/app/src/main/jniLibs/arm64-v8a/libk61821p.so
+            manager/app/src/main/jniLibs/arm64-v8a/libk61821p553.so
+            manager/app/src/main/jniLibs/arm64-v8a/libk61821g805.so
+            manager/app/src/main/jniLibs/arm64-v8a/libk61821g805b.so
