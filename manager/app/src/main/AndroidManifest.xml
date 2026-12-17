@@ -42,7 +42,7 @@
         android:theme="@style/Theme.KernelSU"
         tools:targetApi="34"
         android:directBootAware="true"
-        android:zygotePreloadName="org.bakasu.bakasu.magica.AppZygotePreload">
+        android:zygotePreloadName="com.agnessu.yakayn.magica.AppZygotePreload">
         <activity
             android:name=".ui.MainActivity"
             android:exported="true"
@@ -196,7 +196,7 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
             <intent-filter>
-                <action android:name="org.bakasu.bakasu.magica.LAUNCH" />
+                <action android:name="com.agnessu.yakayn.magica.LAUNCH" />
             </intent-filter>
         </receiver>
     </application>
