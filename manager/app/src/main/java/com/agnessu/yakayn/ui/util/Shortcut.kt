@@ -4,7 +4,6 @@ import android.app.AppOpsManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -45,25 +44,11 @@ class Shortcut(
     }
 
     /**
-     * Resolves the launcher entry that is enabled right now.
-     *
-     * The alternative icon is implemented as an activity-alias, and enabling it disables
-     * [MainActivity]. A pinned shortcut whose intent targets a disabled component cannot be
-     * launched, so every shortcut intent must point at the component that is currently enabled
-     * instead of assuming [MainActivity] is always available.
+     * Launcher entry for module shortcuts. The alternate (KernelSU-logo) launcher
+     * activity was removed, so [MainActivity] is always the enabled entry.
      */
-    private fun enabledLauncherComponent(context: Context): ComponentName {
-        val mainActivity = ComponentName(context, MainActivity::class.java.name)
-        val mainActivityAlias = ComponentName(context, "${MainActivity::class.java.name}Alias")
-        val mainState = context.packageManager.getComponentEnabledSetting(mainActivity)
-        val component = if (mainState == PackageManager.COMPONENT_ENABLED_STATE_DISABLED) {
-            mainActivityAlias
-        } else {
-            mainActivity
-        }
-        Log.d(TAG, "enabledLauncherComponent: mainState=$mainState, component=$component")
-        return component
-    }
+    private fun enabledLauncherComponent(context: Context): ComponentName =
+        ComponentName(context, MainActivity::class.java.name)
 
     fun createModuleActionShortcut(
         context: Context,

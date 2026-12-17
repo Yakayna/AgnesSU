@@ -178,9 +178,6 @@
     <string name="back">Trở lại</string>
     <string name="background_set_success">Nền đã được đặt thành công</string>
     <string name="background_removed">Đã xóa nền tùy chỉnh</string>
-    <string name="icon_switch_title">Biểu tượng thay thế</string>
-    <string name="icon_switch_summary">Thay đổi biểu tượng trình khởi chạy thành biểu tượng của KernelSU</string>
-    <string name="icon_switched">Đã thay đổi icon</string>
     <string name="app_dpi_title">DPI được Áp dụng</string>
     <string name="app_dpi_summary">Điều chỉnh mật độ hiển thị màn hình cho ứng dụng hiện tại duy nhất</string>
     <string name="dpi_size_small">Nhỏ</string>
