@@ -647,6 +647,7 @@ private fun StatusCard(
                     ) {
                         GhostlockButton()
                         DirtyFragButton()
+                        SharkButton()
                     }
                 }
             }

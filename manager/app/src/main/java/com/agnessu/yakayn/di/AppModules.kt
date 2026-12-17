@@ -42,6 +42,7 @@ import com.agnessu.yakayn.data.settings.LocaleRepository
 import com.agnessu.yakayn.data.settings.SettingsPlatformRepository
 import com.agnessu.yakayn.data.shell.KsuCliRepository
 import com.agnessu.yakayn.data.shell.ShortcutRepository
+import com.agnessu.yakayn.data.shark.SharkRepository
 import com.agnessu.yakayn.data.shizuku.ShizukuExploitRunner
 import com.agnessu.yakayn.data.startup.ApplicationInitializationRepository
 import com.agnessu.yakayn.data.startup.StartupRepository
@@ -303,6 +304,7 @@ val repositoryModule = module {
         )
     }
     single { DirtyFragRepository(androidApplication()) }
+    single { SharkRepository(androidApplication(), get()) }
     singleOf(::DynamicManagerRepository)
     singleOf(::SulogRepository)
     singleOf(::BugreportRepository)

@@ -90,6 +90,7 @@ import com.agnessu.yakayn.ui.screen.GhostlockScreen
 import com.agnessu.yakayn.ui.screen.InstallLibtgpaScreen
 import com.agnessu.yakayn.ui.screen.InstallScreen
 import com.agnessu.yakayn.ui.screen.ScriptRunScreen
+import com.agnessu.yakayn.ui.screen.SharkScreen
 import com.agnessu.yakayn.ui.screen.SulogScreen
 import com.agnessu.yakayn.ui.screen.TemplateEditorScreen
 import com.agnessu.yakayn.ui.screen.UmountManagerScreen
@@ -646,6 +647,17 @@ fun NavContainer(
                     useBlur = useBlur,
                 ) {
                     DirtyFragScreen()
+                }
+            }
+            entry<Route.Shark>(swipeDismiss = swipeBackDirection) {
+                ManagerNavEntry(
+                    interceptPredictiveBack = interceptPredictiveBack,
+                    onBack = onBack,
+                    themeConfig = themeConfig,
+                    backgroundRenderState = backgroundRenderState,
+                    useBlur = useBlur,
+                ) {
+                    SharkScreen()
                 }
             }
             entry<Route.KernelFlash>(swipeDismiss = NavSwipeDirection.None) { key ->

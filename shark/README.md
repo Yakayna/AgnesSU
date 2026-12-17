@@ -45,6 +45,14 @@ Both Rust runners gained the AgnesSU manager mapping:
 `allow_shell=1` module parameter and the vivo crown workaround list. The C
 plants are untouched; they receive the package via `PYB110_MANAGER_PKG`.
 
+Both runners also prefer a non-empty `PYB110_MANAGER_PKG` over the hardcoded
+table, so spoofed AgnesSU builds (random applicationId) and future renames
+work without rebuilding the binaries.
+
+The compiled runners are committed under
+`manager/app/src/main/jniLibs/arm64-v8a/libk*.so` (built by the
+`Build Shark Runners` workflow).
+
 ## Manager contract used by the app
 
 The manager passes (see `SharkRepository.kt`):

@@ -181,6 +181,10 @@ sealed interface Route :
 
     @Parcelize
     @Serializable
+    data object Shark : Route
+
+    @Parcelize
+    @Serializable
     data class KernelFlash(
         val kernelUri: String,
         val selectedSlot: String?,

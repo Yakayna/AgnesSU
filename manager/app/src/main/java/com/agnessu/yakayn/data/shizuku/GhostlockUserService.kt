@@ -15,6 +15,46 @@ import java.util.concurrent.atomic.AtomicBoolean
 class GhostlockUserService : IGhostlockUserService.Stub() {
 
     private val running = AtomicBoolean(false)
+    private val sharkRunning = AtomicBoolean(false)
+
+    override fun runShark(
+        cmd: Array<String>,
+        env: Array<String>,
+        dir: String,
+        callback: IGhostlockCallback,
+    ) {
+        if (!sharkRunning.compareAndSet(false, true)) {
+            callback.onLog("<s> error: shark runner already running")
+            callback.onComplete(1)
+            return
+        }
+        Thread {
+            try {
+                val builder = ProcessBuilder(cmd.toList())
+                    .directory(File(dir))
+                    .redirectErrorStream(true)
+                val environment = builder.environment()
+                for (entry in env) {
+                    val eq = entry.indexOf('=')
+                    if (eq > 0) environment[entry.substring(0, eq)] = entry.substring(eq + 1)
+                }
+                val process = builder.start()
+                process.inputStream.bufferedReader().forEachLine { line ->
+                    runCatching { callback.onLog(line) }
+                }
+                val exitCode = process.waitFor()
+                runCatching { callback.onComplete(exitCode) }
+            } catch (t: Throwable) {
+                runCatching { callback.onLog("<s> error: ${t.message}") }
+                runCatching { callback.onComplete(1) }
+            } finally {
+                sharkRunning.set(false)
+            }
+        }.apply {
+            name = "shark-runner"
+            start()
+        }
+    }
 
     override fun destroy() {
         Process.killProcess(Process.myPid())
